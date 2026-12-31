@@ -1,1 +1,325 @@
 <!-- Three.js machine visualization -->
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SMC Pneumatic Machine Digital Twin</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #eef1f5;
+            font-family: Arial, sans-serif;
+        }
+
+        #info {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            padding: 10px 14px;
+            background: white;
+            border-radius: 6px;
+            color: #222;
+        }
+    </style>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }   
+    </script>
+</head>
+<body>
+    <div id="info">Pneumatic Pick-and-Place Machine</div>
+
+    <script type="module">
+        import * as THREE from "three";
+        import { OrbitControls } from
+            "three/addons/controls/OrbitControls.js";
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xeef1f5);
+
+        const camera = new THREE.PerspectiveCamera(
+            45,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            2000
+        );
+
+        camera.position.set(350, 300, 450);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // Lighting
+        scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+
+        const light = new THREE.DirectionalLight(0xffffff, 2);
+        light.position.set(200, 400, 300);
+        scene.add(light);
+
+        // Materials
+        const frameMaterial = new THREE.MeshStandardMaterial({
+            color: 0x596579
+        });
+
+        const cylinderMaterial = new THREE.MeshStandardMaterial({
+            color: 0x9da9b7,
+            metalness: 0.5,
+            roughness: 0.4
+        });
+
+        const rodMaterial = new THREE.MeshStandardMaterial({
+            color: 0xdce2e8,
+            metalness: 0.8,
+            roughness: 0.25
+        });
+
+        const gripperMaterial = new THREE.MeshStandardMaterial({
+            color: 0x2878c7
+        });
+
+        const workpieceMaterial = new THREE.MeshStandardMaterial({
+            color: 0xe6a23c
+        });
+
+        // Base
+        const base = new THREE.Mesh(
+            new THREE.BoxGeometry(360, 20, 140),
+            frameMaterial
+        );
+        base.position.set(0, 0, 0);
+        scene.add(base);
+
+        // Horizontal X-axis cylinder body
+        const xBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(18, 18, 150, 32),
+            cylinderMaterial
+        );
+        xBody.rotation.z = Math.PI / 2;
+        xBody.position.set(-85, 45, 0);
+        scene.add(xBody);
+
+        // X-axis rod
+        const xRod = new THREE.Mesh(
+            new THREE.CylinderGeometry(7, 7, 200, 24),
+            rodMaterial
+        );
+        xRod.rotation.z = Math.PI / 2;
+        xRod.position.set(10, 45, 0);
+        scene.add(xRod);
+
+        // Moving carriage
+        const carriage = new THREE.Mesh(
+            new THREE.BoxGeometry(45, 25, 65),
+            frameMaterial
+        );
+        carriage.position.set(110, 45, 0);
+        scene.add(carriage);
+
+        // Vertical Z-axis cylinder body
+        const zBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(14, 14, 90, 32),
+            cylinderMaterial
+        );
+        zBody.position.set(110, 105, 0);
+        scene.add(zBody);
+
+        // Z-axis rod
+        const zRod = new THREE.Mesh(
+            new THREE.CylinderGeometry(6, 6, 100, 24),
+            rodMaterial
+        );
+        zRod.position.set(110, 40, 0);
+        scene.add(zRod);
+
+        // Gripper assembly
+        const gripper = new THREE.Group();
+
+        const gripperBody = new THREE.Mesh(
+            new THREE.BoxGeometry(35, 20, 35),
+            gripperMaterial
+        );
+        gripper.add(gripperBody);
+
+        const leftFinger = new THREE.Mesh(
+            new THREE.BoxGeometry(7, 25, 7),
+            gripperMaterial
+        );
+        leftFinger.position.set(-10, -20, 0);
+        gripper.add(leftFinger);
+
+        const rightFinger = new THREE.Mesh(
+            new THREE.BoxGeometry(7, 25, 7),
+            gripperMaterial
+        );
+        rightFinger.position.set(10, -20, 0);
+        gripper.add(rightFinger);
+
+        gripper.position.set(110, -10, 0);
+        scene.add(gripper);
+
+        // Workpiece
+        const workpiece = new THREE.Mesh(
+            new THREE.BoxGeometry(35, 25, 35),
+            workpieceMaterial
+        );
+        workpiece.position.set(110, -55, 0);
+        scene.add(workpiece);
+
+        // Ground grid
+        const grid = new THREE.GridHelper(500, 20);
+        grid.position.y = -15;
+        scene.add(grid);
+
+        // Axis indicators
+        const axes = new THREE.AxesHelper(100);
+        axes.position.set(-170, 15, -60);
+        scene.add(axes);
+
+
+        // Simulation state
+        let workpieceHeld = false;
+
+        const X_SCALE = 0.25;
+        const Z_SCALE = 0.5;
+
+        const INITIAL_X = 110;
+        const INITIAL_Z_ROD_Y = 40;
+        const INITIAL_GRIPPER_Y = -10;
+
+        // Update the 3D machine using Python simulation state
+        function updateState(state) {
+
+            const xPosition = state.axis_x.position_mm;
+            const zPosition = state.axis_z.position_mm;
+
+            // X-axis movement
+            const carriageX = INITIAL_X + xPosition * X_SCALE;
+
+            carriage.position.x = carriageX;
+            zBody.position.x = carriageX;
+            zRod.position.x = carriageX;
+            gripper.position.x = carriageX;
+
+            // Z-axis movement
+            const verticalMovement = zPosition * Z_SCALE;
+
+            zRod.position.y = INITIAL_Z_ROD_Y - verticalMovement;
+            gripper.position.y = INITIAL_GRIPPER_Y - verticalMovement;
+
+            // Gripper movement
+            if (state.gripper.is_closed) {
+                leftFinger.position.x = -6;
+                rightFinger.position.x = 6;
+
+                workpieceHeld = true;
+            } else {
+                leftFinger.position.x = -10;
+                rightFinger.position.x = 10;
+        
+                workpieceHeld = false;
+            }
+
+            // Workpiece follows the gripper while held
+            if (workpieceHeld) {
+                workpiece.position.x = gripper.position.x;
+                workpiece.position.y = gripper.position.y - 45; // Adjust for gripper height
+            }
+
+            // Display simulation time
+            document.getElementById("info").textContent =
+                `Simulation Time: ${state.time.toFixed(2)} s`;
+        }
+
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        //Test the renderer, temperorily added this part before animate function :
+        // updateState({
+        //     time: 2.5,
+        //     axis_x: { position_mm: 150 },
+        //     axis_z: { position_mm: 75 },
+        //     gripper: { is_closed: true }
+        // });
+
+        // Temporary movement test
+        // let testX = 0;
+        // let testZ = 0;
+
+        // const testInterval = setInterval(() => {
+
+        //     testX += 2;
+        //     testZ += 1;
+
+        //     updateState({
+        //         time: testX / 50,
+        //         axis_x: {
+        //             position_mm: Math.min(testX, 150)
+        //         },
+        //         axis_z: {
+        //             position_mm: Math.min(testZ, 75)
+        //         },
+        //         gripper: {
+        //             is_closed: true
+        //         }
+        //     });
+
+        //     if (testX >= 150) {
+        //         clearInterval(testInterval);
+        //     }
+
+        // }, 40);
+
+        animate();
+
+        window.addEventListener("resize", () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+            const socket = new WebSocket(
+        `ws://${window.location.host}/ws/state`
+    );
+
+    socket.addEventListener("message", (event) => {
+        const state = JSON.parse(event.data);
+        updateState(state);
+    });
+
+    socket.addEventListener("open", () => {
+        document.getElementById("info").textContent =
+            "Connected to simulation";
+    });
+
+    socket.addEventListener("close", () => {
+        document.getElementById("info").textContent =
+            "Simulation disconnected";
+    });
+
+    socket.addEventListener("error", () => {
+        document.getElementById("info").textContent =
+            "WebSocket error";
+    });
+
+    </script>
+
+</body>
+</html>
+
+<!-- Initial implememtation -->

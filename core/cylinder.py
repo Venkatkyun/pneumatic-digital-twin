@@ -107,3 +107,4 @@ class PneumaticCylinder:
             "is_extended": self.is_extended,
             "is_retracted": self.is_retracted
         }
+    
