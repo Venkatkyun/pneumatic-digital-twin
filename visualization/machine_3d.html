@@ -23,6 +23,34 @@
             border-radius: 6px;
             color: #222;
         }
+
+        #monitor {
+            position: absolute;
+            top: 70px;
+            left: 12px;
+            width: 220px;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.92);
+            border-radius: 8px;
+            font-size: 14px;
+            color: #222;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        #monitor h3 {
+            margin-top: 0;
+            font-size: 16px;
+        }
+
+        #pressure {
+            font-weight: bold;
+        }
+
+        #fault-status {
+            font-weight: bold;
+            color: green;
+        }
+
     </style>
     <script type="importmap">
     {
@@ -35,6 +63,20 @@
 </head>
 <body>
     <div id="info">Pneumatic Pick-and-Place Machine</div>
+
+    <div id="monitor">
+        <h3>Pneumatic Monitoring</h3>
+
+        <p>
+            Supply Pressure:
+            <span id="pressure">0.50 MPa</span>
+        </p>
+
+        <p>
+            System Status:
+            <span id="fault-status">NORMAL</span>
+        </p>
+    </div>
 
     <script type="module">
         import * as THREE from "three";
@@ -240,6 +282,22 @@
             // Display simulation time
             document.getElementById("info").textContent =
                 `Simulation Time: ${state.time.toFixed(2)} s`;
+
+            //Following updates the monitoring panel every time a new WebSocket state arrives.
+            const pressure = state.pneumatic_system.supply_pressure_mpa;
+
+            document.getElementById("pressure").textContent =
+                `${pressure.toFixed(2)} MPa`;
+
+            const faultStatus = document.getElementById("fault-status");
+
+            if (pressure < 0.5) {
+                faultStatus.textContent = "PRESSURE DROP";
+                faultStatus.style.color = "red";
+            } else {
+                faultStatus.textContent = "NORMAL";
+                faultStatus.style.color = "green";
+            }
         }
 
 

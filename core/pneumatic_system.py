@@ -20,6 +20,10 @@ class PneumaticSystem:
         self.total_air_consumed_liters = 0.0
         self.current_flow_lpm = 0.0
 
+        # Air leakage parameters
+        self.leakage_rate = 0.0
+        self.leakage_flow_lpm = 0.0
+
     def set_supply_pressure(self, pressure_mpa: float):
 
         if pressure_mpa < 0:
@@ -155,19 +159,56 @@ class PneumaticSystem:
 
         return total_flow
 
+    def apply_air_leakage(self, leakage_rate=0.05):
+        if leakage_rate < 0:
+            raise ValueError("Leakage rate cannot be negative")
+
+        self.pneumatic_system.leakage_rate = leakage_rate
+
+        self.active_faults["air_leakage"] = {
+            "active": True,
+            "leakage_rate": leakage_rate
+        }
+
+
+    def clear_air_leakage(self):
+        self.pneumatic_system.leakage_rate = 0.0
+        self.pneumatic_system.leakage_flow_lpm = 0.0
+
+        self.active_faults["air_leakage"] = {
+            "active": False,
+            "leakage_rate": 0.0
+        }
+
     def update(self, dt: float, cylinders: list):
 
         if dt <= 0:
             raise ValueError("Time step must be positive.")
 
+        # Apply pressure loss due to air leakage
+        if self.leakage_rate > 0:
+            self.supply_pressure = max(
+                0.0,
+                self.supply_pressure - self.leakage_rate * dt
+            )
+
         # Synchronize supply pressure with each cylinder
         for cylinder in cylinders:
             cylinder.pressure = self.supply_pressure
 
+        # Calculate normal airflow
         self.current_flow_lpm = self.calculate_flow_rate(cylinders)
 
+        # Calculate additional leakage airflow
+        self.leakage_flow_lpm = (
+            self.leakage_rate * 100
+        )
+
+        total_flow = self.current_flow_lpm + self.leakage_flow_lpm
+
+        # Accumulate total air consumption
         self.total_air_consumed_liters += (
-            self.current_flow_lpm * dt / 60
+            total_flow * dt / 60
         )
 
     def get_state(self) -> dict:
@@ -176,5 +217,7 @@ class PneumaticSystem:
             "supply_pressure_mpa": self.supply_pressure,
             "current_flow_lpm": self.current_flow_lpm,
             "total_air_consumed_liters":
-                self.total_air_consumed_liters
+                self.total_air_consumed_liters,
+            "leakage_flow_lpm": self.leakage_flow_lpm,
+            "leakage_rate": self.leakage_rate
         }

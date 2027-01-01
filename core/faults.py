@@ -24,3 +24,22 @@ class FaultManager:
 
     def get_state(self):
         return self.active_faults
+
+    def apply_air_leakage(self, leakage_rate=0.05):
+        if leakage_rate < 0:
+            raise ValueError("Leakage rate cannot be negative")
+
+        self.pneumatic_system.leakage_rate = leakage_rate
+
+        self.active_faults["air_leakage"] = {
+            "active": True,
+            "leakage_rate": leakage_rate
+        }
+
+    def clear_air_leakage(self):
+        self.pneumatic_system.leakage_rate = 0.0
+        self.pneumatic_system.leakage_flow_lpm = 0.0
+        self.active_faults["air_leakage"] = {
+            "active": False,
+            "leakage_rate": 0.0
+        }

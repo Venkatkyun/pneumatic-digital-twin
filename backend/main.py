@@ -102,6 +102,31 @@ def apply_pressure_drop(request: PressureDropRequest):
         "state": simulation.get_state()
     }
 
+class AirLeakageRequest(BaseModel):
+    leakage_rate: float = Field(ge=0, le=0.1)
+
+@app.post("/api/faults/air-leakage")
+def apply_air_leakage(request: AirLeakageRequest):
+    simulation.machine.fault_manager.apply_air_leakage(
+        request.leakage_rate
+    )
+
+    return {
+        "message": "Air leakage fault activated",
+        "faults": simulation.machine.fault_manager.get_state(),
+        "state": simulation.get_state()
+    }
+
+
+@app.post("/api/faults/air-leakage/clear")
+def clear_air_leakage():
+    simulation.machine.fault_manager.clear_air_leakage()
+
+    return {
+        "message": "Air leakage fault cleared",
+        "faults": simulation.machine.fault_manager.get_state(),
+        "state": simulation.get_state()
+    }
 
 @app.post("/api/faults/clear")
 def clear_faults():
