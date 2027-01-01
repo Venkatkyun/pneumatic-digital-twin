@@ -164,3 +164,31 @@ async def stream_state(websocket: WebSocket):
 
     except WebSocketDisconnect:
         pass
+
+class ActuatorSlowdownRequest(BaseModel):
+    axis: str = Field(default="both", pattern="^(x|z|both)$")
+    slowdown_factor: float = Field(gt=0, le=1)
+
+@app.post("/api/faults/actuator-slowdown")
+def apply_actuator_slowdown(request: ActuatorSlowdownRequest):
+    simulation.machine.fault_manager.apply_actuator_slowdown(
+        axis=request.axis,
+        slowdown_factor=request.slowdown_factor
+    )
+
+    return {
+        "message": "Actuator slowdown fault activated",
+        "faults": simulation.machine.fault_manager.get_state(),
+        "state": simulation.get_state()
+    }
+
+
+@app.post("/api/faults/actuator-slowdown/clear")
+def clear_actuator_slowdown():
+    simulation.machine.fault_manager.clear_actuator_slowdown()
+
+    return {
+        "message": "Actuator slowdown fault cleared",
+        "faults": simulation.machine.fault_manager.get_state(),
+        "state": simulation.get_state()
+    }

@@ -50,6 +50,22 @@
             font-weight: bold;
             color: green;
         }
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: #ddd;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: #2196f3;
+            border-radius: 5px;
+            transition: width 0.1s linear;
+        }        
 
     </style>
     <script type="importmap">
@@ -65,15 +81,52 @@
     <div id="info">Pneumatic Pick-and-Place Machine</div>
 
     <div id="monitor">
-        <h3>Pneumatic Monitoring</h3>
+        <h3>Machine Monitoring</h3>
+
+        <p>Supply Pressure:
+            <span id="pressure">0.50 MPa</span>
+        </p>
+        <h4>Axis Position</h4>
 
         <p>
-            Supply Pressure:
-            <span id="pressure">0.50 MPa</span>
+            Axis X: <span id="axis-x-position">0 / 200 mm</span>
+        </p>
+        <div class="progress-track">
+            <div id="axis-x-progress" class="progress-fill"></div>
+        </div>
+
+        <p>
+            Axis Z: <span id="axis-z-position">0 / 100 mm</span>
+        </p>
+        <div class="progress-track">
+            <div id="axis-z-progress" class="progress-fill"></div>
+        </div>
+
+        <h4>Air Consumption</h4>
+
+        <p>
+            Current Airflow:
+            <span id="airflow">0.00 L/min</span>
         </p>
 
         <p>
-            System Status:
+            Total Air Consumed:
+            <span id="air-consumed">0.00 L</span>
+        </p>
+
+        <p>Pressure Drop:
+            <span id="pressure-status">NORMAL</span>
+        </p>
+
+        <p>Air Leakage:
+            <span id="leakage-status">NORMAL</span>
+        </p>
+
+        <p>Actuator Speed:
+            <span id="slowdown-status">NORMAL</span>
+        </p>
+
+        <p>Overall Status:
             <span id="fault-status">NORMAL</span>
         </p>
     </div>
@@ -283,21 +336,54 @@
             document.getElementById("info").textContent =
                 `Simulation Time: ${state.time.toFixed(2)} s`;
 
-            //Following updates the monitoring panel every time a new WebSocket state arrives.
+            // Monitoring
             const pressure = state.pneumatic_system.supply_pressure_mpa;
+            // Axis position monitoring
+            const xStroke = state.axis_x.stroke_mm;
+            const zStroke = state.axis_z.stroke_mm;
+
+            document.getElementById("axis-x-position").textContent =
+                `${xPosition.toFixed(1)} / ${xStroke} mm`;
+
+            document.getElementById("axis-z-position").textContent =
+                `${zPosition.toFixed(1)} / ${zStroke} mm`;
+
+            document.getElementById("axis-x-progress").style.width =
+                `${(xPosition / xStroke) * 100}%`;
+
+            document.getElementById("axis-z-progress").style.width =
+                `${(zPosition / zStroke) * 100}%`;                
+            const faults = state.faults || {};
 
             document.getElementById("pressure").textContent =
                 `${pressure.toFixed(2)} MPa`;
 
-            const faultStatus = document.getElementById("fault-status");
+            // Individual fault statuses
+            const pressureFault = faults.pressure_drop?.active || false;
+            const leakageFault = faults.air_leakage?.active || false;
+            const slowdownFault = faults.actuator_slowdown?.active || false;
 
-            if (pressure < 0.5) {
-                faultStatus.textContent = "PRESSURE DROP";
-                faultStatus.style.color = "red";
-            } else {
-                faultStatus.textContent = "NORMAL";
-                faultStatus.style.color = "green";
+            // Helper function to update status text and color
+            function updateStatus(elementId, isFaultActive, faultText) {
+                const element = document.getElementById(elementId);
+
+                element.textContent = isFaultActive ? faultText : "NORMAL";
+                element.style.color = isFaultActive ? "red" : "green";
             }
+
+            updateStatus("pressure-status", pressureFault, "DETECTED");
+            updateStatus("leakage-status", leakageFault, "DETECTED");
+            updateStatus("slowdown-status", slowdownFault, "DETECTED");
+
+            // Overall machine status
+            const anyFaultActive =
+                pressureFault || leakageFault || slowdownFault;
+
+            updateStatus(
+                "fault-status",
+                anyFaultActive,
+                "FAULT DETECTED"
+            );
         }
 
 

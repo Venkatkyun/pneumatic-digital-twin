@@ -29,7 +29,7 @@ class PneumaticMachine:
 
         self.pneumatic_system = PneumaticSystem()
 
-        self.fault_manager = FaultManager(self.pneumatic_system)
+        self.fault_manager = FaultManager(self)
 
         self.gripper = PneumaticGripper()
 
