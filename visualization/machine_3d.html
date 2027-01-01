@@ -67,6 +67,67 @@
             transition: width 0.1s linear;
         }        
 
+        #controls {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            padding: 12px;
+            background: rgba(255,255,255,0.92);
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        #controls h3 {
+            margin-top: 0;
+            font-size: 16px;
+        }
+
+        #controls button {
+            padding: 8px 14px;
+            margin: 4px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            color: white;
+            background: #2196f3;
+        }
+
+        #controls button:hover {
+            opacity: 0.85;
+        }
+
+        #stop-btn {
+            background: #e09b24;
+        }
+
+        #reset-btn {
+            background: #e53935;
+        }
+        #controls {
+            max-height: 90vh;
+            overflow-y: auto;
+            width: 260px;
+        }
+
+        #controls input {
+            width: 90%;
+            padding: 6px;
+            margin: 5px 0 10px;
+            box-sizing: border-box;
+        }
+
+        #controls label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        #controls hr {
+            border: 0;
+            border-top: 1px solid #ddd;
+            margin: 12px 0;
+        }
+
     </style>
     <script type="importmap">
     {
@@ -129,6 +190,75 @@
         <p>Overall Status:
             <span id="fault-status">NORMAL</span>
         </p>
+
+        <h4>Cycle Monitoring</h4>
+
+        <p>
+            Current Operation:
+            <span id="current-operation">Homing</span>
+        </p>
+
+        <p>
+            Sequence Step:
+            <span id="sequence-step">0 / 9</span>
+        </p>
+
+        <p>
+            Cycle Status:
+            <span id="cycle-status">STOPPED</span>
+        </p>        
+    </div>
+
+    <div id="controls">
+        <h3>Simulation Controls</h3>
+
+        <button id="start-btn">Start</button>
+        <button id="stop-btn">Pause</button>
+        <button id="reset-btn">Reset</button>
+        <hr>
+
+        <h3>Fault Injection</h3>
+
+        <label for="pressure-input">Supply Pressure (MPa)</label>
+        <input
+            type="number"
+            id="pressure-input"
+            value="0.3"
+            min="0.01"
+            max="0.5"
+            step="0.05"
+        >
+        <button id="pressure-fault-btn">Apply Pressure Drop</button>
+
+        <hr>
+
+        <label for="leakage-input">Leakage Rate</label>
+        <input
+            type="number"
+            id="leakage-input"
+            value="0.05"
+            min="0"
+            max="0.1"
+            step="0.01"
+        >
+        <button id="leakage-fault-btn">Apply Air Leakage</button>
+
+        <hr>
+
+        <label for="slowdown-input">Slowdown Factor</label>
+        <input
+            type="number"
+            id="slowdown-input"
+            value="0.5"
+            min="0.01"
+            max="1"
+            step="0.05"
+        >
+        <button id="slowdown-fault-btn">Apply Actuator Slowdown</button>
+
+        <hr>
+
+        <button id="clear-faults-btn">Clear All Faults</button>
     </div>
 
     <script type="module">
@@ -313,6 +443,40 @@
             zRod.position.y = INITIAL_Z_ROD_Y - verticalMovement;
             gripper.position.y = INITIAL_GRIPPER_Y - verticalMovement;
 
+            // Cycle monitoring
+            const activeStep = state.controller.active_step;
+            const cycleComplete = state.controller.cycle_complete;
+            const running = state.running;
+
+            const operations = [
+                "Homing",
+                "X-axis extension",
+                "Z-axis extension",
+                "Gripper closing",
+                "Z-axis retraction",
+                "X-axis retraction",
+                "Z-axis extension",
+                "Gripper opening",
+                "Z-axis retraction",
+                "Cycle completed"
+            ];
+
+            document.getElementById("current-operation").textContent =
+                operations[activeStep] || "Unknown";
+
+            document.getElementById("sequence-step").textContent =
+                `${activeStep} / 9`;
+
+            const cycleStatus = document.getElementById("cycle-status");
+
+            cycleStatus.textContent = cycleComplete
+                ? "COMPLETED"
+                : running ? "RUNNING" : "STOPPED";
+
+            cycleStatus.style.color = cycleComplete
+                ? "green"
+                : running ? "#2196f3" : "#666";            
+
             // Gripper movement
             if (state.gripper.is_closed) {
                 leftFinger.position.x = -6;
@@ -357,6 +521,17 @@
 
             document.getElementById("pressure").textContent =
                 `${pressure.toFixed(2)} MPa`;
+
+
+            // Air consumption monitoring
+            const airflow = state.pneumatic_system.current_flow_lpm;
+            const totalAir = state.pneumatic_system.total_air_consumed_liters;
+
+            document.getElementById("airflow").textContent =
+                `${airflow.toFixed(2)} L/min`;
+
+            document.getElementById("air-consumed").textContent =
+                `${totalAir.toFixed(3)} L`;         
 
             // Individual fault statuses
             const pressureFault = faults.pressure_drop?.active || false;
@@ -440,6 +615,109 @@
             const socket = new WebSocket(
         `ws://${window.location.host}/ws/state`
     );
+    // Simulation control buttons
+
+    document.getElementById("start-btn").addEventListener("click", async () => {
+        await fetch("/api/simulation/start", {
+            method: "POST"
+        });
+    });
+
+    document.getElementById("stop-btn").addEventListener("click", async () => {
+        await fetch("/api/simulation/stop", {
+            method: "POST"
+        });
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", async () => {
+        await fetch("/api/simulation/reset", {
+            method: "POST"
+        });
+    });
+
+    // Fault injection controls
+
+    // Pressure drop
+    document.getElementById("pressure-fault-btn").addEventListener("click", async () => {
+        const pressure = Number(
+            document.getElementById("pressure-input").value
+        );
+
+        if (pressure <= 0 || pressure > 0.5) {
+            alert("Pressure must be greater than 0 and at most 0.5 MPa.");
+            return;
+        }
+
+        await fetch("/api/faults/pressure-drop", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                pressure_mpa: pressure
+            })
+        });
+    });
+
+    // Air leakage
+    document.getElementById("leakage-fault-btn").addEventListener("click", async () => {
+        const leakage = Number(
+            document.getElementById("leakage-input").value
+        );
+
+        if (leakage < 0 || leakage > 0.1) {
+            alert("Leakage rate must be between 0 and 0.1.");
+            return;
+        }
+
+        await fetch("/api/faults/air-leakage", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                leakage_rate: leakage
+            })
+        });
+    });
+
+    // Actuator slowdown
+    document.getElementById("slowdown-fault-btn").addEventListener("click", async () => {
+        const factor = Number(
+            document.getElementById("slowdown-input").value
+        );
+
+        if (factor <= 0 || factor > 1) {
+            alert("Slowdown factor must be greater than 0 and at most 1.");
+            return;
+        }
+
+        await fetch("/api/faults/actuator-slowdown", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                axis: "both",
+                slowdown_factor: factor
+            })
+        });
+    });
+
+    // Clear all faults
+    document.getElementById("clear-faults-btn").addEventListener("click", async () => {
+        await fetch("/api/faults/clear", {
+            method: "POST"
+        });
+
+        await fetch("/api/faults/air-leakage/clear", {
+            method: "POST"
+        });
+
+        await fetch("/api/faults/actuator-slowdown/clear", {
+            method: "POST"
+        });
+    });
 
     socket.addEventListener("message", (event) => {
         const state = JSON.parse(event.data);
